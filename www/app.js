@@ -44,6 +44,14 @@
     </svg>`;
     return "data:image/svg+xml," + encodeURIComponent(svg);
   }
+  /* Rigtige fotos (lokalt bundlet); falder tilbage til genereret grafik hvis fil mangler */
+  window.imgFallback = function (el, id, type) {
+    el.onerror = null;
+    el.src = type === "park" ? parkArt(parkById(id)) : animalArt(animalById(id));
+  };
+  const animalImg = (a, cls) => `<img class="${cls}" src="img/animals/${a.id}.jpg" onerror="imgFallback(this,'${a.id}','animal')" alt="">`;
+  const parkImg = (p, cls) => `<img class="${cls}" src="img/parks/${p.id}.jpg" onerror="imgFallback(this,'${p.id}','park')" alt="">`;
+
 
   /* ---------- Lokal lagring ---------- */
   const LS_SIGHTINGS = "st_sightings_v1";
@@ -203,7 +211,7 @@
     const seen = seenAnimalIds();
     view.innerHTML = PARKS.map((p) => `
       <div class="card park-card" data-park="${p.id}">
-        <img class="thumb" src="${parkArt(p)}" alt="">
+        ${parkImg(p, "thumb")}
         <div class="info">
           <h3>${esc(p.name)}</h3>
           <div class="area">${esc(p.area)}</div>
@@ -226,7 +234,7 @@
     const bestAnimals = inPark.slice(0, 8);
     view.innerHTML = `
       <div class="detail">
-        <div class="hero"><img src="${parkArt(p)}" alt=""></div>
+        <div class="hero">${parkImg(p, "")}</div>
         <div class="kv"><span class="k">Areal</span><span class="v">${esc(p.area)}</span></div>
         <div class="kv"><span class="k">Højdepunkt</span><span class="v">${esc(p.highlight)}</span></div>
         <div class="kv"><span class="k">Koordinater</span><span class="v">${p.lat.toFixed(2)}, ${p.lng.toFixed(2)}</span></div>
@@ -245,6 +253,7 @@
   /* --- Map --- */
   let mapParkId = "manyara";
   let mapFilter = "All";
+  let leafletMap = null;
   function renderMap() {
     setActiveTab("map");
     setHeader("NAVIGATION", "Park Maps", false);
@@ -254,8 +263,8 @@
       mapFilter === "All" ? true : mapFilter === "Favourites" ? favs[p.id + ":" + l.name] : l.type === mapFilter);
     view.innerHTML = `
       <div class="select-wrap"><select id="parkSelect">${PARKS.map((x) => `<option value="${x.id}" ${x.id === p.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div>
-      <div class="map-canvas">${tzMapSVG(p.id)}</div>
-      <div class="map-legend">Tryk på en park på kortet for at vælge den</div>
+      <div id="leafletMap"></div>
+      <div class="map-legend">Tryk på en markør — zoom og panorér frit på kortet</div>
       <div class="chips">
         ${["All", "Favourites", "Lodges", "Camps"].map((f) => `<button class="chip ${mapFilter === f ? "active" : ""}" data-f="${f}">${f === "Favourites" ? "♥ " : ""}${f}</button>`).join("")}
       </div>
@@ -278,31 +287,31 @@
       if (f[key]) delete f[key]; else f[key] = true;
       saveFavs(f); renderMap();
     }));
-    view.querySelectorAll("[data-map-park]").forEach((el) => el.addEventListener("click", () => { mapParkId = el.dataset.mapPark; renderMap(); }));
+    initLeafletMap();
     window.scrollTo(0, 0);
   }
 
-  function tzMapSVG(selectedId) {
-    // Stiliseret kort over Tanzania (simplificeret grænse)
-    const outline = [[29.6,-1.05],[31.0,-1.0],[32.4,-1.05],[33.9,-1.0],[34.9,-1.9],[36.0,-2.2],[37.7,-3.0],[39.2,-4.68],[39.3,-5.5],[39.28,-6.8],[39.9,-7.9],[40.4,-8.9],[40.3,-9.5],[40.18,-10.32],[38.9,-10.9],[37.5,-11.4],[35.9,-11.7],[35.0,-10.5],[34.2,-9.9],[33.9,-9.4],[34.0,-8.2],[33.5,-7.8],[32.9,-8.2],[32.4,-8.9],[31.0,-8.0],[30.5,-6.9],[30.2,-5.5],[29.6,-4.3],[29.3,-3.5],[29.5,-2.6],[29.9,-1.9]];
-    const minLng = 29.0, maxLng = 41.0, minLat = -12.0, maxLat = -0.6;
-    const W = 360, H = 420;
-    const X = (lng) => ((lng - minLng) / (maxLng - minLng)) * W;
-    const Y = (lat) => ((maxLat - lat) / (maxLat - minLat)) * H;
-    const pts = outline.map(([lng, lat]) => `${X(lng).toFixed(1)},${Y(lat).toFixed(1)}`).join(" ");
-    const markers = PARKS.map((p) => {
-      const x = X(p.lng), y = Y(p.lat);
-      const sel = p.id === selectedId;
-      return `<g data-map-park="${p.id}" style="cursor:pointer">
-        <circle cx="${x}" cy="${y}" r="${sel ? 11 : 8}" fill="${sel ? "#ED9B40" : "rgba(237,155,64,.35)"}" stroke="#ED9B40" stroke-width="2"/>
-        <text x="${x}" y="${y + 4}" font-size="10" text-anchor="middle" pointer-events="none">${p.emoji}</text>
-      </g>`;
-    }).join("");
-    return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
-      <rect width="${W}" height="${H}" fill="#101014"/>
-      <polygon points="${pts}" fill="#1B1B1E" stroke="#ED9B40" stroke-width="1.6" stroke-linejoin="round"/>
-      ${markers}
-    </svg>`;
+  function initLeafletMap() {
+    if (typeof L === "undefined") return;
+    if (leafletMap) { leafletMap.remove(); leafletMap = null; }
+    leafletMap = L.map("leafletMap", {
+      center: [-6.8, 34.8], zoom: 6, minZoom: 5, maxZoom: 9,
+      zoomControl: true, attributionControl: true, worldCopyJump: false
+    });
+    L.tileLayer("tiles/{z}/{x}/{y}.png", {
+      maxNativeZoom: 9, maxZoom: 9, attribution: "© OpenStreetMap contributors"
+    }).addTo(leafletMap);
+    for (const pk of PARKS) {
+      const sel = pk.id === mapParkId;
+      const icon = L.divIcon({
+        className: "park-marker",
+        html: `<span class="${sel ? "sel" : ""}">${pk.emoji}</span>`,
+        iconSize: [32, 32], iconAnchor: [16, 16]
+      });
+      const m = L.marker([pk.lat, pk.lng], { icon, title: pk.name });
+      m.on("click", () => { mapParkId = pk.id; renderMap(); });
+      m.addTo(leafletMap);
+    }
   }
 
   /* --- Wildlife --- */
@@ -330,7 +339,7 @@
       <div class="count-label">${list.length} species found</div>
       ${list.map((a) => `
         <div class="card animal-card" data-animal="${a.id}">
-          <img class="thumb" src="${animalArt(a)}" alt="">
+          ${animalImg(a, "thumb")}
           <div class="info">
             <span class="cat">${CATEGORY_ICONS[a.category]}${a.category}</span>
             <h3>${esc(a.name)}</h3>
@@ -357,7 +366,7 @@
     const parks = a.bestParks.map(parkById).filter(Boolean);
     view.innerHTML = `
       <div class="detail">
-        <div class="hero"><img src="${animalArt(a)}" alt=""></div>
+        <div class="hero">${animalImg(a, "")}</div>
         <h2>${a.emoji} ${esc(a.name)}</h2>
         <div class="latin">${esc(a.latin)}</div>
         <div class="swahili">Swahili: ${esc(a.swahili)}</div>
@@ -426,7 +435,7 @@
     const isBF = !!a.bigFive;
     return `
       <div class="card sighting ${isBF ? "bigfive" : ""}" data-sighting="${s.id}">
-        <img class="thumb" data-thumb="${s.id}" src="${animalArt(a)}" alt="">
+        <img class="thumb" data-thumb="${s.id}" src="img/animals/${a.id}.jpg" onerror="imgFallback(this,'${a.id}','animal')" alt="">
         <div class="info">
           <h3>${esc(a.name)}</h3>
           <div class="meta">
@@ -460,7 +469,7 @@
     setHeader("SAFARI JOURNAL", a ? a.name : "Sighting", true);
     view.innerHTML = `
       <div class="detail">
-        <div class="hero tall"><img id="sPhoto" src="${a ? animalArt(a) : ""}" alt=""></div>
+        <div class="hero tall"><img id="sPhoto" src="${a ? 'img/animals/' + a.id + '.jpg' : ''}" onerror="imgFallback(this,'${s.animalId}','animal')" alt=""></div>
         <h2>${a ? a.emoji + " " + esc(a.name) : "Ukendt dyr"}</h2>
         <div class="latin">${a ? esc(a.latin) : ""}</div>
         <div style="margin-top:12px">

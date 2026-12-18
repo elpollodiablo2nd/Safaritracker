@@ -178,9 +178,23 @@ body {
 }
 .select-wrap select option { background: var(--card); color: var(--text); }
 .select-wrap::after { content: ""; position: absolute; right: 16px; top: 50%; width: 9px; height: 9px; border-right: 2px solid var(--accent); border-bottom: 2px solid var(--accent); transform: translateY(-70%) rotate(45deg); pointer-events: none; }
-.map-canvas { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 14px; overflow: hidden; }
-.map-canvas svg { display: block; width: 100%; height: auto; }
-.map-legend { color: var(--muted); font-size: 12px; text-align: center; margin: -8px 0 12px; }
+#leafletMap {
+  height: 320px; border-radius: var(--radius); border: 1px solid var(--border);
+  margin-bottom: 6px; z-index: 1; background: #101014;
+}
+#leafletMap .leaflet-control-zoom { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+#leafletMap .leaflet-control-zoom a { background: var(--card); color: var(--text); border-bottom: 1px solid var(--border); width: 32px; height: 32px; line-height: 32px; }
+#leafletMap .leaflet-control-zoom a:hover { background: var(--card2); }
+#leafletMap .leaflet-control-attribution { background: rgba(13,13,15,.75); color: #666; font-size: 9px; }
+#leafletMap .leaflet-control-attribution a { color: #888; }
+.park-marker { background: none; border: none; }
+.park-marker span {
+  display: flex; align-items: center; justify-content: center; width: 32px; height: 32px;
+  background: rgba(20,20,22,.85); border: 2px solid var(--accent); border-radius: 50%;
+  font-size: 16px; box-shadow: 0 2px 8px rgba(0,0,0,.6);
+}
+.park-marker span.sel { background: var(--accent); transform: scale(1.15); }
+.map-legend { color: var(--muted); font-size: 12px; text-align: center; margin: 0 0 12px; }
 .lodge { display: flex; align-items: center; gap: 12px; }
 .lodge .lodge-ic {
   width: 44px; height: 44px; border-radius: 12px; background: var(--accent-soft);
