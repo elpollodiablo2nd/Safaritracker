@@ -1,0 +1,15 @@
+{
+  "name": "safaritracker-tanzania",
+  "version": "1.0.0",
+  "description": "SafariTracker — Tanzania wildlife tracker (offline, local storage)",
+  "private": true,
+  "scripts": {
+    "sync": "npx cap sync android",
+    "build:apk": "cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/cli": "^7.0.0",
+    "@capacitor/core": "^7.0.0"
+  }
+}

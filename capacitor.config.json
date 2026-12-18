@@ -1,0 +1,13 @@
+{
+  "appId": "com.safaritracker.tanzania",
+  "appName": "SafariTracker",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "plugins": {
+    "CapacitorHttp": { "enabled": true },
+    "SplashScreen": {
+      "backgroundColor": "#0B0B0C",
+      "launchShowDuration": 800
+    }
+  }
+}
