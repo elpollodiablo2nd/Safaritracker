@@ -298,20 +298,17 @@
       center: [-6.8, 34.8], zoom: 6, minZoom: 5, maxZoom: 9,
       zoomControl: true, attributionControl: true, worldCopyJump: false
     });
-    // Eksplicit base til WebView-serveren (https://localhost i APK) så fliser aldrig rammer nettet
+    // Fliser er embeddet som base64 data-URI'er i tiles.js — kortet virker 100 % offline uden net/cache
     const tileBase = ((window.WEBVIEW_SERVER_URL || location.origin).replace(/\/$/, "")) + "/tiles/";
     const layer = L.tileLayer(tileBase + "{z}/{x}/{y}.png", {
       maxNativeZoom: 9, maxZoom: 9, noWrap: true, attribution: "© OpenStreetMap"
     });
-    layer.on("tileerror", (e) => {
-      const img = e.tile;
-      if (!img || img.dataset.retried) return;
-      img.dataset.retried = "1";
-      fetch(tileBase + e.coords.z + "/" + e.coords.x + "/" + e.coords.y + ".png")
-        .then((r) => { if (!r.ok) throw 0; return r.blob(); })
-        .then((b) => { img.src = URL.createObjectURL(b); })
-        .catch(() => { img.style.visibility = "hidden"; });
-    });
+    layer.getTileUrl = function (coords) {
+      const key = coords.z + "/" + coords.x + "/" + coords.y;
+      if (window.TILES && window.TILES[key]) return window.TILES[key];
+      return tileBase + key + ".png";
+    };
+    layer.on("tileerror", (e) => { if (e.tile) e.tile.style.visibility = "hidden"; });
     layer.addTo(leafletMap);
     for (const pk of PARKS) {
       const sel = pk.id === mapParkId;
