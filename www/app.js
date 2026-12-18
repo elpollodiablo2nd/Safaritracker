@@ -207,7 +207,7 @@
 
   function renderExplore() {
     setActiveTab("explore");
-    setHeader("SAFARI ATLAS", "Tanzania", false);
+    setHeader("SAFARIATLAS", "Tanzania", false);
     const seen = seenAnimalIds();
     view.innerHTML = PARKS.map((p) => `
       <div class="card park-card" data-park="${p.id}">
@@ -228,7 +228,7 @@
     const p = parkById(id);
     if (!p) return renderExplore();
     setActiveTab("explore");
-    setHeader("NATIONAL PARK", p.name, true);
+    setHeader("NATIONALPARK", p.name, true);
     const inPark = ANIMALS.filter((a) => a.bestParks.includes(id));
     const seen = seenAnimalIds();
     const bestAnimals = inPark.slice(0, 8);
@@ -252,33 +252,33 @@
 
   /* --- Map --- */
   let mapParkId = "manyara";
-  let mapFilter = "All";
+  let mapFilter = "Alle";
   let leafletMap = null;
   function renderMap() {
     setActiveTab("map");
-    setHeader("NAVIGATION", "Park Maps", false);
+    setHeader("KORT", "Parkkort", false);
     const favs = loadFavs();
     const p = parkById(mapParkId) || PARKS[0];
     const lodges = p.lodges.filter((l) =>
-      mapFilter === "All" ? true : mapFilter === "Favourites" ? favs[p.id + ":" + l.name] : l.type === mapFilter);
+      mapFilter === "Alle" ? true : mapFilter === "Favoritter" ? favs[p.id + ":" + l.name] : l.type === mapFilter || (mapFilter === "Loger" && l.type === "Lodge") || (mapFilter === "Teltlejre" && l.type === "Camp"));
     view.innerHTML = `
       <div class="select-wrap"><select id="parkSelect">${PARKS.map((x) => `<option value="${x.id}" ${x.id === p.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div>
       <div id="leafletMap"></div>
       <div class="map-legend">Tryk på en markør — zoom og panorér frit på kortet</div>
       <div class="chips">
-        ${["All", "Favourites", "Lodges", "Camps"].map((f) => `<button class="chip ${mapFilter === f ? "active" : ""}" data-f="${f}">${f === "Favourites" ? "♥ " : ""}${f}</button>`).join("")}
+        ${["Alle", "Favoritter", "Loger", "Teltlejre"].map((f) => `<button class="chip ${mapFilter === f ? "active" : ""}" data-f="${f}">${f === "Favoritter" ? "♥ " : ""}${f}</button>`).join("")}
       </div>
       ${lodges.length ? lodges.map((l) => `
         <div class="card lodge">
           <div class="lodge-ic">${l.type === "Camp" ? '<svg viewBox="0 0 24 24"><path d="M3 20L12 5l9 15z"/><path d="M12 12l-3 8M12 12l3 8"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M3 21V10l9-6 9 6v11"/><path d="M9 21v-6h6v6"/></svg>'}</div>
           <div class="info">
             <h3>${esc(l.name)}</h3>
-            <div class="sub">${l.type} ${l.verified ? '<span class="verified"><svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg>Verified</span>' : ""}</div>
+            <div class="sub">${l.type} ${l.verified ? '<span class="verified"><svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg>Verificeret</span>' : ""}</div>
           </div>
           <button class="heart-btn ${favs[p.id + ":" + l.name] ? "active" : ""}" data-lodge="${esc(l.name)}" aria-label="Favorit">
             <svg viewBox="0 0 24 24"><path d="M12 20s-7-4.5-9-9c-1.5-3.5 1-7 4.5-7C9.5 4 11 5.5 12 7c1-1.5 2.5-3 4.5-3C20 4 22.5 7.5 21 11c-2 4.5-9 9-9 9z"/></svg>
           </button>
-        </div>`).join("") : `<div class="empty"><span class="big">🏕️</span>Ingen ${esc(mapFilter.toLowerCase())} fundet for ${esc(p.name)}.</div>`}`;
+        </div>`).join("") : `<div class="empty"><span class="big">🏕️</span>Ingen ${esc(mapFilter === "Alle" ? "favoritter" : mapFilter.toLowerCase())} fundet for ${esc(p.name)}.</div>`}`;
     $("#parkSelect").addEventListener("change", (e) => { mapParkId = e.target.value; renderMap(); });
     view.querySelectorAll("[data-f]").forEach((el) => el.addEventListener("click", () => { mapFilter = el.dataset.f; renderMap(); }));
     view.querySelectorAll("[data-lodge]").forEach((el) => el.addEventListener("click", () => {
@@ -298,9 +298,21 @@
       center: [-6.8, 34.8], zoom: 6, minZoom: 5, maxZoom: 9,
       zoomControl: true, attributionControl: true, worldCopyJump: false
     });
-    L.tileLayer("tiles/{z}/{x}/{y}.png", {
-      maxNativeZoom: 9, maxZoom: 9, attribution: "© OpenStreetMap contributors"
-    }).addTo(leafletMap);
+    // Eksplicit base til WebView-serveren (https://localhost i APK) så fliser aldrig rammer nettet
+    const tileBase = ((window.WEBVIEW_SERVER_URL || location.origin).replace(/\/$/, "")) + "/tiles/";
+    const layer = L.tileLayer(tileBase + "{z}/{x}/{y}.png", {
+      maxNativeZoom: 9, maxZoom: 9, noWrap: true, attribution: "© OpenStreetMap"
+    });
+    layer.on("tileerror", (e) => {
+      const img = e.tile;
+      if (!img || img.dataset.retried) return;
+      img.dataset.retried = "1";
+      fetch(tileBase + e.coords.z + "/" + e.coords.x + "/" + e.coords.y + ".png")
+        .then((r) => { if (!r.ok) throw 0; return r.blob(); })
+        .then((b) => { img.src = URL.createObjectURL(b); })
+        .catch(() => { img.style.visibility = "hidden"; });
+    });
+    layer.addTo(leafletMap);
     for (const pk of PARKS) {
       const sel = pk.id === mapParkId;
       const icon = L.divIcon({
@@ -319,7 +331,7 @@
   let wlCat = "All";
   function renderWildlife() {
     setActiveTab("wildlife");
-    setHeader("WILDLIFE DATABASE", "Field Guide", false);
+    setHeader("DYRGUIDE", "Felthåndbog", false);
     const q = wlQuery.trim().toLowerCase();
     const list = ANIMALS.filter((a) =>
       (wlCat === "All" || a.category === wlCat) &&
@@ -328,15 +340,15 @@
     view.innerHTML = `
       <div class="search">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <input id="wlSearch" type="search" placeholder="Search animals, birds, reptiles..." value="${esc(wlQuery)}">
+        <input id="wlSearch" type="search" placeholder="Søg dyr, fugle, krybdyr..." value="${esc(wlQuery)}">
       </div>
       <div class="chips">
-        ${["All", "Mammals", "Birds", "Reptiles"].map((c) => {
-          const cat = c === "All" ? "All" : c.replace(/s$/, "");
-          return `<button class="chip ${wlCat === cat ? "active" : ""}" data-cat="${cat}">${c === "All" ? "" : CATEGORY_ICONS[cat] || ""}${c}</button>`;
+        ${["Alle", "Pattedyr", "Fugle", "Krybdyr"].map((c) => {
+          const cat = c === "Alle" ? "All" : ({Pattedyr:"Mammal",Fugle:"Bird",Krybdyr:"Reptile"})[c] || c;
+          return `<button class="chip ${wlCat === cat ? "active" : ""}" data-cat="${cat}">${c === "Alle" ? "" : CATEGORY_ICONS[cat] || ""}${c}</button>`;
         }).join("")}
       </div>
-      <div class="count-label">${list.length} species found</div>
+      <div class="count-label">${list.length} arter fundet</div>
       ${list.map((a) => `
         <div class="card animal-card" data-animal="${a.id}">
           ${animalImg(a, "thumb")}
@@ -361,7 +373,7 @@
     const a = animalById(id);
     if (!a) return renderWildlife();
     setActiveTab("wildlife");
-    setHeader("FIELD GUIDE", a.name, true);
+    setHeader("DYRGUIDE", a.name, true);
     const seen = seenAnimalIds().includes(id);
     const parks = a.bestParks.map(parkById).filter(Boolean);
     view.innerHTML = `
@@ -395,8 +407,8 @@
   /* --- Journal --- */
   function renderJournal() {
     setActiveTab("journal");
-    setHeader("SAFARI JOURNAL", "Daily Log", false, `
-      <button class="icon-btn" id="exportBtn" title="Eksportér"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg></button>
+    setHeader("SAFARIDAGBOG", "Dagbog", false, `
+      <button class="icon-btn" id="exportBtn" title="Eksportér dagbog"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg></button>
       <button class="icon-btn accent" id="newBtn" title="Ny iagttagelse"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>`);
     const list = loadSightings();
     const seen = seenAnimalIds();
@@ -406,25 +418,27 @@
     view.innerHTML = `
       <div class="stats">
         <div class="stat">
-          <div class="lbl"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/></svg>Species Seen</div>
+          <div class="lbl"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/></svg>Arter set</div>
           <div class="num">${seen.length}</div>
-          <div class="sub">${list.length} total sightings</div>
+          <div class="sub">${list.length} iagttagelser i alt</div>
         </div>
         <div class="stat">
           <div class="lbl"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M6 4h12v5a6 6 0 01-12 0z"/></svg>Big Five</div>
           <div class="num">${bf.length}/5</div>
-          <div class="sub">${5 - bf.length} to go</div>
+          <div class="sub">${5 - bf.length} mangler</div>
         </div>
       </div>
       <div class="bigfive-grid">
         ${BIG_FIVE_IDS.map((id) => { const a = animalById(id); const s = seen.includes(id); return `<div class="bf-cell ${s ? "seen" : ""}"><span class="em">${a.emoji}</span><span class="nm">${esc(a.name.split(" ").pop())}</span></div>`; }).join("")}
       </div>
-      <div class="section-title"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M6 4h12v5a6 6 0 01-12 0z"/></svg>Big Five Sightings</div>
+      <div class="section-title"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M6 4h12v5a6 6 0 01-12 0z"/></svg>Big Five-iagttagelser</div>
       ${bigFiveSightings.length ? bigFiveSightings.map(sightingCard).join("") : '<div class="empty" style="padding:14px">Ingen Big Five endnu 🏆</div>'}
-      <div class="section-title">Other Sightings</div>
-      ${other.length ? other.map(sightingCard).join("") : '<div class="empty" style="padding:14px">Tryk + for at logge din første iagttagelse 📸</div>'}`;
+      <div class="section-title">Andre iagttagelser</div>
+      ${other.length ? other.map(sightingCard).join("") : '<div class="empty" style="padding:14px">Tryk + for at logge din første iagttagelse 📸</div>'}
+      <button id="fabNew" class="fab" aria-label="Ny iagttagelse">+</button>`;
     view.querySelectorAll("[data-sighting]").forEach((el) => el.addEventListener("click", () => { location.hash = "#/sighting/" + el.dataset.sighting; }));
     $("#newBtn").addEventListener("click", () => { location.hash = "#/new"; });
+    $("#fabNew").addEventListener("click", () => { location.hash = "#/new"; });
     $("#exportBtn").addEventListener("click", exportJournal);
     window.scrollTo(0, 0);
   }
@@ -466,7 +480,7 @@
     const a = animalById(s.animalId);
     const p = s.parkId ? parkById(s.parkId) : null;
     setActiveTab("journal");
-    setHeader("SAFARI JOURNAL", a ? a.name : "Sighting", true);
+    setHeader("SAFARIDAGBOG", a ? a.name : "Iagttagelse", true);
     view.innerHTML = `
       <div class="detail">
         <div class="hero tall"><img id="sPhoto" src="${a ? 'img/animals/' + a.id + '.jpg' : ''}" onerror="imgFallback(this,'${s.animalId}','animal')" alt=""></div>
@@ -478,7 +492,7 @@
           ${s.lat != null ? `<div class="kv"><span class="k">GPS</span><span class="v">${s.lat.toFixed(5)}, ${s.lng.toFixed(5)}</span></div>` : ""}
           ${s.notes ? `<div class="kv"><span class="k">Noter</span><span class="v">${esc(s.notes)}</span></div>` : ""}
         </div>
-        <button class="btn secondary" id="openAnimal">Se i Field Guide</button>
+        <button class="btn secondary" id="openAnimal">Se i felthåndbogen</button>
         <button class="btn ghost" id="delBtn">Slet iagttagelse</button>
       </div>`;
     idb.get(id).then((d) => { if (d) $("#sPhoto").src = d; }).catch(() => {});
@@ -495,7 +509,7 @@
   let newPhoto = null;
   function renderNewSighting() {
     setActiveTab("journal");
-    setHeader("SAFARI JOURNAL", "Ny iagttagelse", true);
+    setHeader("SAFARIDAGBOG", "Ny iagttagelse", true);
     newPhoto = null;
     view.innerHTML = `
       <div class="detail">
@@ -509,7 +523,7 @@
         <div class="field">
           <label>Park</label>
           <div class="select-wrap"><select id="fPark">
-            <option value="">Auto (nærmeste ved GPS)</option>
+            <option value="">Auto (nærmeste via GPS)</option>
             ${PARKS.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}
           </select></div>
         </div>
@@ -603,6 +617,18 @@
   }
 
   /* ---------- Start ---------- */
+  // Fysisk tilbageknap på Android: gå ét skridt tilbage i appens historik
+  (function backButtonFix() {
+    try {
+      const Cap = window.Capacitor;
+      if (!Cap || !Cap.isNativePlatform || !Cap.registerPlugin) return;
+      const App = Cap.registerPlugin("App");
+      App.addListener("backButton", (data) => {
+        if (data && data.canGoBack) window.history.back();
+        else App.exitApp();
+      });
+    } catch (e) {}
+  })();
   if (!location.hash) location.hash = "#/explore";
   route();
   /* Eftersøg fotos når journal vises */
