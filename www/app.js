@@ -301,7 +301,7 @@
     // Fliser er embeddet som base64 data-URI'er i tiles.js — kortet virker 100 % offline uden net/cache
     const tileBase = ((window.WEBVIEW_SERVER_URL || location.origin).replace(/\/$/, "")) + "/tiles/";
     const layer = L.tileLayer(tileBase + "{z}/{x}/{y}.png", {
-      maxNativeZoom: 9, maxZoom: 9, noWrap: true, attribution: "© OpenStreetMap"
+      maxNativeZoom: 9, maxZoom: 9, noWrap: true, attribution: "Tiles © Esri, OpenStreetMap contributors"
     });
     layer.getTileUrl = function (coords) {
       const key = coords.z + "/" + coords.x + "/" + coords.y;
